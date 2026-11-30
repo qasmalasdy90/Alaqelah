@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="portal.webmanifest" id="pmf">
-<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="portal-icon-192.png"><link rel="apple-touch-icon" href="portal-apple-touch-icon.png">
 <meta name="theme-color" content="#094f5c"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="اشتراكي">
 <title>اشتراكي — قاسم الاسدي للانترنت</title>
@@ -292,7 +292,7 @@ a.wa{display:block; text-align:center; text-decoration:none; background:#e8f5ec;
     <button class="go" id="btnGo">عرض وصلي</button>
     <div class="err" id="err"></div>
   </div>
-  <div id="result"><div id="cardHost"></div><button class="again" id="btnAgain">🔄 تحديث / مشترك ثاني</button><button id="btnInstall" style="display:none; width:100%; margin-top:10px; padding:12px; border:none; border-radius:10px; background:#0d6e7f; color:#fff; font-family:inherit; font-weight:700; font-size:15px;">📲 ثبّت اشتراكي على الشاشة</button><div style="text-align:center; font-size:12.5px; color:#666; margin-top:8px;">💡 لتثبيته: من قائمة المتصفح اختر «إضافة إلى الشاشة الرئيسية»</div></div>
+  <div id="result"><div id="cardHost"></div><button class="again" id="btnRefresh" style="background:#e8f5ec; border-color:#25a35a; color:#1e7a45; font-weight:700;">🔄 تحديث الآن</button><div id="lastUp" style="text-align:center; font-size:12px; color:#777; margin:6px 0;"></div><button class="again" id="btnAgain" style="font-size:12.5px; padding:8px; color:#777;">مشترك ثاني؟ (تسجيل خروج)</button><button id="btnInstall" style="display:none; width:100%; margin-top:10px; padding:12px; border:none; border-radius:10px; background:#0d6e7f; color:#fff; font-family:inherit; font-weight:700; font-size:15px;">📲 ثبّت اشتراكي على الشاشة</button><div style="text-align:center; font-size:12.5px; color:#666; margin-top:8px;">💡 لتثبيته: من قائمة المتصفح اختر «إضافة إلى الشاشة الرئيسية»</div></div>
   <a class="wa" href="https://wa.me/9647705663837" target="_blank" rel="noopener">💬 للاستفسار تواصل وياه واتساب: 07705663837</a>
 </div>
 <script>
@@ -491,7 +491,9 @@ function toSub(v){
   return { name:v.n, nameEn:v.en, lineType:v.l, subType:v.t, routerCode:v.rc, subscriptionDate:v.sd, subscriptionTime:v.st,
     expiryDate:v.e, expiryTime:v.x, price:v.p, paid:v.pd, notes:v.nt, receiptNo:v.no, d:v.d, phone:'' };
 }
+let _cur=null;
 function render(v){
+  try{ const d=new Date(); const lu=document.getElementById('lastUp'); if(lu) lu.textContent='آخر تحديث: '+d.toLocaleTimeString('ar-IQ',{hour:'2-digit',minute:'2-digit'}); }catch(e){}
   const sub = toSub(v);
   // عليه دين ← وصل الدين الكامل، وإلا ← وصل الاشتراك الكبير
   let html = remainingDebtOf(sub) > 0 ? cardTemplate(sub, 'debt') : receiptTemplate(sub);
@@ -517,17 +519,33 @@ async function go(){
     if(!r.ok) throw new Error('http '+r.status);
     const v = await r.json();
     if(!v){ err.textContent='ما لقينا اشتراك بهالمعلومات. تأكد من الاسم واسم الاشتراك.'; err.style.display='block'; }
-    else { try{ localStorage.setItem('portalName',name); localStorage.setItem('portalUser',user); }catch(e){} setPersonalManifest(name,user); render(v); }
+    else { try{ localStorage.setItem('portalName',name); localStorage.setItem('portalUser',user); }catch(e){} setPersonalManifest(name,user); _cur={name,user}; render(v); }
   }catch(e){ err.textContent='صار خطأ بالاتصال، جرب مرة ثانية.'; err.style.display='block'; }
   $('btnGo').disabled = false; $('btnGo').textContent = 'عرض وصلي';
 }
+
+// تحديث تلقائي: كل ما يفتح الصفحة أو يرجع لها، وكل دقيقة وهي مفتوحة
+async function silentRefresh(btn){
+  if(!_cur) return;
+  try{
+    if(btn){ btn.textContent='⏳ جاري التحديث...'; }
+    const r = await fetch(URL_+'/rest/v1/rpc/qasm_portal', { method:'POST', headers:{ 'apikey':KEY_, 'Content-Type':'application/json' }, body: JSON.stringify({ p_name:_cur.name, p_nameen:_cur.user }) });
+    if(r.ok){ const v = await r.json(); if(v) render(v); }
+  }catch(e){}
+  if(btn){ btn.textContent='🔄 تحديث الآن'; }
+}
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') silentRefresh(); });
+window.addEventListener('focus', ()=> silentRefresh());
+setInterval(()=>{ if(document.visibilityState==='visible') silentRefresh(); }, 60000);
 $('btnGo').onclick = go;
+$('btnRefresh').onclick = ()=> silentRefresh($('btnRefresh'));
 $('btnAgain').onclick = ()=>{ try{ localStorage.removeItem('portalName'); localStorage.removeItem('portalUser'); }catch(e){} $('result').style.display='none'; $('loginCard').style.display='block'; $('hero').style.display=''; };
 
 // تثبيت على الشاشة: المانيفست يحمل رابط المشترك الشخصي حتى يفتح مباشرة على اشتراكه
 function setPersonalManifest(n,u){ try{
   const base=location.origin+location.pathname.replace(/[^\/]*$/,'');
-  const mf={name:'اشتراكي — قاسم الأسدي',short_name:'اشتراكي',start_url:base+'portal.html?n='+encodeURIComponent(n)+'&u='+encodeURIComponent(u),scope:base,display:'standalone',background_color:'#094f5c',theme_color:'#094f5c',lang:'ar',dir:'rtl',icons:[{src:base+'icon-192.png',sizes:'192x192',type:'image/png',purpose:'any maskable'},{src:base+'icon-512.png',sizes:'512x512',type:'image/png',purpose:'any maskable'}]};
+  const mf={name:n,short_name:n,start_url:base+'portal.html?n='+encodeURIComponent(n)+'&u='+encodeURIComponent(u),scope:base,display:'standalone',background_color:'#094f5c',theme_color:'#094f5c',lang:'ar',dir:'rtl',icons:[{src:base+'portal-icon-192.png',sizes:'192x192',type:'image/png',purpose:'any maskable'},{src:base+'portal-icon-512.png',sizes:'512x512',type:'image/png',purpose:'any maskable'}]};
+  try{ document.title=n; let t=document.querySelector('meta[name=apple-mobile-web-app-title]'); if(t) t.content=n; }catch(e){}
   document.getElementById('pmf').href=URL.createObjectURL(new Blob([JSON.stringify(mf)],{type:'application/manifest+json'}));
 }catch(e){} }
 let _dip=null;
